@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASCII Shader</title>
+<style>
+  :root {
+    --bg: #0b0c0e;
+    --panel: #131519;
+    --line: #23262d;
+    --text: #d8dbe0;
+    --muted: #7c828d;
+    --accent: #7cff9b;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 13px/1.4 var(--mono);
+    display: grid; grid-template-columns: 1fr 300px; height: 100vh; overflow: hidden;
+  }
+  #stage {
+    position: relative; display: flex; align-items: center; justify-content: center;
+    padding: 24px; min-width: 0; min-height: 0;
+  }
+  #out { max-width: 100%; max-height: 100%; display: block; image-rendering: auto; }
+  #drop {
+    position: absolute; inset: 12px; border: 2px dashed var(--accent); border-radius: 10px;
+    display: none; align-items: center; justify-content: center; font-size: 16px;
+    background: rgba(11,12,14,.85); color: var(--accent); pointer-events: none;
+  }
+  body.dragging #drop { display: flex; }
+  aside {
+    background: var(--panel); border-left: 1px solid var(--line);
+    overflow-y: auto; padding: 18px 18px 28px;
+  }
+  h1 { font-size: 14px; margin: 0 0 4px; letter-spacing: .08em; color: var(--accent); }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: 12px; }
+  h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted);
+    margin: 20px 0 10px; padding-top: 14px; border-top: 1px solid var(--line);
+  }
+  .row { margin-bottom: 12px; }
+  .row label { display: flex; justify-content: space-between; margin-bottom: 5px; }
+  .row label span.v { color: var(--accent); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  select, input[type=text] {
+    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 7px 8px; font: inherit;
+  }
+  .inline { display: flex; gap: 10px; align-items: center; }
+  .inline > * { flex: 1; }
+  input[type=color] { width: 100%; height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); padding: 2px; }
+  .check { display: flex; gap: 8px; align-items: center; cursor: pointer; margin-bottom: 10px; }
+  .check input { accent-color: var(--accent); }
+  button, .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+    padding: 8px 10px; font: inherit; cursor: pointer; width: 100%;
+  }
+  button:hover, .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--accent); color: #0b0c0e; border-color: var(--accent); font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.1); color: #0b0c0e; }
+  button.rec { color: #ff6b6b; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #fileName { color: var(--muted); font-size: 11px; margin-top: 6px; word-break: break-all; }
+  #transport { margin-top: 8px; }
+  #seek { margin-top: 8px; }
+  .hidden { display: none !important; }
+  #togglePanel {
+    position: absolute; top: 12px; right: 12px; z-index: 2; width: auto;
+    background: rgba(19,21,25,.85); backdrop-filter: blur(6px); padding: 7px;
+  }
+  #togglePanel[aria-expanded="true"] { color: var(--accent); }
+  /* Slide: the grid column shrinks to 0 while the panel keeps its width, so it glides off the right edge. */
+  body { transition: grid-template-columns .35s cubic-bezier(.4,0,.2,1), grid-template-rows .35s cubic-bezier(.4,0,.2,1); }
+  aside { width: 300px; min-height: 0; transition: opacity .25s ease, visibility 0s linear 0s; }
+  body.collapsed { grid-template-columns: 1fr 0px; }
+  body.collapsed aside { opacity: 0; visibility: hidden; transition: opacity .3s ease .05s, visibility 0s linear .35s; }
+  @media (prefers-reduced-motion: reduce) {
+    body, aside, body.collapsed aside { transition: none; }
+  }
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: 50vh 1fr; height: auto; min-height: 100vh; overflow: auto; }
+    aside { width: auto; }
+    body.collapsed { grid-template-columns: 1fr; grid-template-rows: 100vh 0fr; overflow: hidden; }
+    #stage { padding: 16px; }
+    aside { border-left: 0; border-top: 1px solid var(--line); padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="out"></canvas>
+  <div id="drop">drop an mp4, gif or image</div>
+  <button id="togglePanel" aria-controls="panel" aria-expanded="true">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/>
+    </svg>
+  </button>
+</main>
+
+<aside id="panel">
+  <h1>ASCII_SHADER</h1>
+  <p class="sub">WebGL2 · video, gif &amp; images</p>
+
+  <label class="btn primary" for="file">Choose file…</label>
+  <input id="file" type="file" accept="video/*,image/*,.gif,.mp4,.webm,.mov" hidden>
+  <div id="fileName">demo pattern · or drag a file anywhere</div>
+
+  <div id="transport" class="hidden">
+    <div class="grid2">
+      <button id="play">Pause</button>
+      <button id="mute">Unmute</button>
+    </div>
+    <input id="seek" type="range" min="0" max="1000" value="0">
+  </div>
+
+  <h2>Detail</h2>
+  <div class="row">
+    <label>Cell size <span class="v" id="cellV"></span></label>
+    <input id="cell" type="range" min="3" max="40" step="1" value="9">
+  </div>
+  <div class="row">
+    <label>Char aspect (h/w) <span class="v" id="aspectV"></span></label>
+    <input id="aspect" type="range" min="1" max="2.4" step="0.05" value="1.7">
+  </div>
+  <div class="row">
+    <label>Output resolution <span class="v" id="resV"></span></label>
+    <input id="res" type="range" min="480" max="3840" step="80" value="1920">
+  </div>
+
+  <h2>Characters</h2>
+  <div class="row">
+    <select id="preset">
+      <option value=" .:-=+*#%@">Standard</option>
+      <option value=" .'`^&quot;,:;Il!i><~+_-?][}{1)(|\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&amp;8%B@$">Detailed (70)</option>
+      <option value=" ░▒▓█">Blocks</option>
+      <option value=" ·•●">Dots</option>
+      <option value=" 01">Binary</option>
+      <option value=" .oO@">Minimal</option>
+      <option value=" ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ">Matrix</option>
+      <option value="custom">Custom…</option>
+    </select>
+  </div>
+  <div class="row" id="customRow" style="display:none">
+    <input id="custom" type="text" value=" .:░▒▓█" placeholder="dark → bright">
+  </div>
+  <div class="row">
+    <label>Font weight <span class="v" id="weightV"></span></label>
+    <input id="weight" type="range" min="100" max="900" step="100" value="500">
+  </div>
+
+  <h2>Shading</h2>
+  <div class="row">
+    <label>Brightness <span class="v" id="brightV"></span></label>
+    <input id="bright" type="range" min="-0.5" max="0.5" step="0.01" value="0">
+  </div>
+  <div class="row">
+    <label>Contrast <span class="v" id="contrastV"></span></label>
+    <input id="contrast" type="range" min="0.2" max="3" step="0.01" value="1.2">
+  </div>
+  <div class="row">
+    <label>Gamma <span class="v" id="gammaV"></span></label>
+    <input id="gamma" type="range" min="0.3" max="3" step="0.01" value="1">
+  </div>
+  <div class="row">
+    <label>Dither <span class="v" id="ditherV"></span></label>
+    <input id="dither" type="range" min="0" max="0.4" step="0.01" value="0.04">
+  </div>
+  <div class="row">
+    <label>Edge emphasis <span class="v" id="edgeV"></span></label>
+    <input id="edge" type="range" min="0" max="3" step="0.05" value="0">
+  </div>
+  <label class="check"><input id="invert" type="checkbox"> Invert</label>
+
+  <h2>Color</h2>
+  <div class="row">
+    <select id="colorMode">
+      <option value="0">Mono (foreground color)</option>
+      <option value="1">Source color</option>
+      <option value="2">Source color + tinted background</option>
+      <option value="3">Luma gradient (bg → fg)</option>
+    </select>
+  </div>
+  <div class="row inline">
+    <div><label>Foreground</label><input id="fg" type="color" value="#7cff9b"></div>
+    <div><label>Background</label><input id="bg" type="color" value="#0b0c0e"></div>
+  </div>
+  <div class="row">
+    <label>Saturation <span class="v" id="satV"></span></label>
+    <input id="sat" type="range" min="0" max="2.5" step="0.05" value="1.2">
+  </div>
+
+  <h2>Export</h2>
+  <div class="grid2">
+    <button id="snap">Save PNG</button>
+    <button id="rec" class="rec">● Record</button>
+  </div>
+  <div class="row" style="margin-top:10px"><button id="reset">Reset settings</button></div>
+</aside>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const canvas = $('out');
+  const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+  if (!gl) { document.body.innerHTML = '<p style="padding:24px">WebGL2 is not supported in this browser.</p>'; return; }
+
+  // ---------- Shaders ----------
+  const VS = `#version 300 es
+  in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
+
+  const FS = `#version 300 es
+  precision highp float;
+  uniform sampler2D uSrc, uAtlas;
+  uniform vec2 uRes, uCell, uSrcTexel;
+  uniform float uCount, uBright, uContrast, uGamma, uInvert, uDither, uEdge, uLod, uMode, uSat;
+  uniform vec3 uFg, uBg;
+  out vec4 o;
+
+  float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  float luma(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+  vec3 saturate3(vec3 c, float s){ return clamp(mix(vec3(luma(c)), c, s), 0., 1.); }
+
+  void main(){
+    vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);   // top-left origin
+    vec2 cell = floor(px / uCell);
+    vec2 uv = (cell + 0.5) * uCell / uRes;                      // cell center
+    vec3 c = textureLod(uSrc, uv, uLod).rgb;                    // mip = cell average
+    float l = luma(c);
+
+    if (uEdge > 0.0) {                                          // Sobel on cell-averaged luma
+      vec2 d = uCell / uRes;
+      float tl = luma(textureLod(uSrc, uv + d*vec2(-1,-1), uLod).rgb);
+      float t  = luma(textureLod(uSrc, uv + d*vec2( 0,-1), uLod).rgb);
+      float tr = luma(textureLod(uSrc, uv + d*vec2( 1,-1), uLod).rgb);
+      float ml = luma(textureLod(uSrc, uv + d*vec2(-1, 0), uLod).rgb);
+      float mr = luma(textureLod(uSrc, uv + d*vec2( 1, 0), uLod).rgb);
+      float bl = luma(textureLod(uSrc, uv + d*vec2(-1, 1), uLod).rgb);
+      float b  = luma(textureLod(uSrc, uv + d*vec2( 0, 1), uLod).rgb);
+      float br = luma(textureLod(uSrc, uv + d*vec2( 1, 1), uLod).rgb);
+      float gx = -tl - 2.*ml - bl + tr + 2.*mr + br;
+      float gy = -tl - 2.*t - tr + bl + 2.*b + br;
+      l += length(vec2(gx, gy)) * uEdge * 0.5;
+    }
+
+    l = (l - 0.5) * uContrast + 0.5 + uBright;
+    l = pow(clamp(l, 0., 1.), uGamma);
+    if (uInvert > 0.5) l = 1. - l;
+    l += (hash(cell) - 0.5) * uDither;
+    l = clamp(l, 0., 0.9999);
+
+    float idx = floor(l * uCount);
+    vec2 cellPos = px / uCell;
+    vec2 local = fract(cellPos);
+    // Explicit gradients: fract() jumps at cell borders would otherwise pick a blurry mip and draw grid lines.
+    vec2 gx = dFdx(cellPos) / vec2(uCount, 1.), gy = dFdy(cellPos) / vec2(uCount, 1.);
+    float g = textureGrad(uAtlas, vec2((idx + local.x) / uCount, local.y), gx, gy).r;
+
+    vec3 sc = saturate3(c, uSat);
+    vec3 fg = uFg, bg = uBg;
+    if (uMode == 1.) fg = sc;
+    else if (uMode == 2.) { fg = sc; bg = mix(uBg, sc * 0.35, 0.85); }
+    else if (uMode == 3.) fg = mix(uBg, uFg, 0.25 + 0.75 * l);
+    o = vec4(mix(bg, fg, g), 1.);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const U = {};
+  ['uSrc','uAtlas','uRes','uCell','uSrcTexel','uCount','uBright','uContrast','uGamma','uInvert',
+   'uDither','uEdge','uLod','uMode','uSat','uFg','uBg'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+
+  function makeTex() {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    return t;
+  }
+  const srcTex = makeTex(), atlasTex = makeTex();
+
+  // ---------- Glyph atlas ----------
+  let charCount = 1, atlasKey = '';
+  const atlasCanvas = document.createElement('canvas');
+  function buildAtlas() {
+    const chars = Array.from(currentChars());
+    const key = chars.join('') + '|' + S.aspect + '|' + S.weight;
+    if (key === atlasKey) return;
+    atlasKey = key;
+    const gw = 48, gh = Math.round(gw * S.aspect);
+    atlasCanvas.width = gw * chars.length; atlasCanvas.height = gh;
+    const ctx = atlasCanvas.getContext('2d');
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, atlasCanvas.width, gh);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    // Fit the glyph to the cell: size by height, but never wider than the cell.
+    let size = gh * 0.9;
+    ctx.font = `${S.weight} ${size}px ${getComputedStyle(document.body).fontFamily}`;
+    const maxW = Math.max(...chars.map(c => ctx.measureText(c).width), 1);
+    if (maxW > gw * 0.98) size *= (gw * 0.98) / maxW;
+    ctx.font = `${S.weight} ${size}px ${getComputedStyle(document.body).fontFamily}`;
+    chars.forEach((c, i) => ctx.fillText(c, i * gw + gw / 2, gh / 2 + size * 0.04));
+    charCount = chars.length;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  // ---------- Settings ----------
+  const DEFAULTS = { cell: 9, aspect: 1.7, res: 1920, weight: 500, bright: 0, contrast: 1.2, gamma: 1,
+                     dither: 0.04, edge: 0, invert: false, colorMode: 0, fg: '#7cff9b', bg: '#0b0c0e',
+                     sat: 1.2, preset: ' .:-=+*#%@', custom: ' .:░▒▓█' };
+  const S = { ...DEFAULTS };
+  const fmt = { cell: v => v + 'px', aspect: v => (+v).toFixed(2), res: v => v + 'px', weight: v => v,
+                bright: v => (+v).toFixed(2), contrast: v => (+v).toFixed(2), gamma: v => (+v).toFixed(2),
+                dither: v => (+v).toFixed(2), edge: v => (+v).toFixed(2), sat: v => (+v).toFixed(2) };
+
+  function currentChars() {
+    const s = S.preset === 'custom' ? S.custom : S.preset;
+    return s.length ? s : ' ';
+  }
+  function syncUI() {
+    for (const k of Object.keys(DEFAULTS)) {
+      const el = $(k); if (!el) continue;
+      if (el.type === 'checkbox') el.checked = S[k]; else el.value = S[k];
+      if (fmt[k]) $(k + 'V').textContent = fmt[k](S[k]);
+    }
+    $('customRow').style.display = S.preset === 'custom' ? '' : 'none';
+  }
+  for (const k of Object.keys(DEFAULTS)) {
+    const el = $(k); if (!el) continue;
+    el.addEventListener('input', () => {
+      S[k] = el.type === 'checkbox' ? el.checked
+           : (el.type === 'range' || k === 'colorMode') ? +el.value : el.value;
+      if (fmt[k]) $(k + 'V').textContent = fmt[k](S[k]);
+      if (k === 'preset') $('customRow').style.display = S.preset === 'custom' ? '' : 'none';
+      if (k === 'res') resize();
+      dirty = true;
+    });
+  }
+  $('reset').onclick = () => { Object.assign(S, DEFAULTS); syncUI(); resize(); dirty = true; };
+  syncUI();
+
+  // ---------- Sources ----------
+  const video = document.createElement('video');
+  video.loop = true; video.muted = true; video.playsInline = true; video.crossOrigin = 'anonymous';
+  const frameCanvas = document.createElement('canvas');           // GIF frames + demo
+  const frameCtx = frameCanvas.getContext('2d');
+  let source = null, srcW = 640, srcH = 360, kind = 'demo', dirty = true, paused = false;
+  let loadToken = 0, objectURL = null;
+
+  function setSource(el, w, h, k) {
+    source = el; srcW = w; srcH = h; kind = k; dirty = true;
+    $('transport').classList.toggle('hidden', k !== 'video' && k !== 'gif');
+    $('mute').classList.toggle('hidden', k !== 'video');
+    $('seek').classList.toggle('hidden', k !== 'video');
+    paused = false; $('play').textContent = 'Pause';
+    resize();
+  }
+
+  async function loadFile(file) {
+    if (!file) return;
+    const token = ++loadToken;
+    video.pause(); video.removeAttribute('src'); video.load();
+    if (objectURL) URL.revokeObjectURL(objectURL);
+    objectURL = URL.createObjectURL(file);
+    $('fileName').textContent = file.name;
+
+    const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name);
+    if (file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(file.name)) {
+      video.src = objectURL;
+      await new Promise((res, rej) => { video.onloadeddata = res; video.onerror = rej; });
+      if (token !== loadToken) return;
+      setSource(video, video.videoWidth, video.videoHeight, 'video');
+      video.play().catch(() => {});
+    } else if (isGif && 'ImageDecoder' in window) {
+      const decoder = new ImageDecoder({ data: await file.arrayBuffer(), type: 'image/gif' });
+      await decoder.tracks.ready;
+      const first = (await decoder.decode({ frameIndex: 0 })).image;
+      frameCanvas.width = first.displayWidth; frameCanvas.height = first.displayHeight;
+      first.close();
+      setSource(frameCanvas, frameCanvas.width, frameCanvas.height, 'gif');
+      gifLoop(decoder, token);
+    } else {
+      // Still image (or animated GIF on browsers without ImageDecoder — the browser animates the <img>).
+      const img = new Image();
+      img.src = objectURL;
+      await img.decode();
+      if (token !== loadToken) return;
+      setSource(img, img.naturalWidth, img.naturalHeight, isGif ? 'gif-img' : 'image');
+    }
+  }
+
+  async function gifLoop(decoder, token) {
+    await decoder.completed.catch(() => {});
+    const count = decoder.tracks.selectedTrack.frameCount;
+    let i = 0;
+    while (token === loadToken) {
+      if (paused) { await sleep(50); continue; }
+      const { image } = await decoder.decode({ frameIndex: i });
+      if (token !== loadToken) { image.close(); break; }
+      frameCtx.clearRect(0, 0, frameCanvas.width, frameCanvas.height);
+      frameCtx.drawImage(image, 0, 0);
+      const ms = image.duration ? image.duration / 1000 : 100;
+      image.close();
+      dirty = true;
+      await sleep(Math.max(ms, 20));
+      i = (i + 1) % count;
+    }
+    decoder.close();
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // Demo pattern so the page isn't empty before a file is chosen.
+  function drawDemo(t) {
+    const w = frameCanvas.width = 960, h = frameCanvas.height = 540;
+    const g = frameCtx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#0d1b3d'); g.addColorStop(1, '#3b0d3d');
+    frameCtx.fillStyle = g; frameCtx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 7; i++) {
+      const a = t * 0.0004 * (1 + i * 0.13) + i;
+      const x = w / 2 + Math.cos(a) * (120 + i * 30), y = h / 2 + Math.sin(a * 1.3) * (80 + i * 15);
+      const r = 60 + 30 * Math.sin(t * 0.001 + i);
+      const rg = frameCtx.createRadialGradient(x - r / 3, y - r / 3, r / 8, x, y, r);
+      rg.addColorStop(0, `hsl(${(i * 50 + t * 0.02) % 360} 90% 75%)`);
+      rg.addColorStop(1, `hsl(${(i * 50 + t * 0.02) % 360} 80% 20%)`);
+      frameCtx.fillStyle = rg; frameCtx.beginPath(); frameCtx.arc(x, y, r, 0, Math.PI * 2); frameCtx.fill();
+    }
+    frameCtx.fillStyle = '#fff'; frameCtx.font = 'bold 90px sans-serif'; frameCtx.textAlign = 'center';
+    frameCtx.fillText('ASCII', w / 2, h / 2 + 30);
+  }
+  setSource(frameCanvas, 960, 540, 'demo');
+
+  // ---------- Transport ----------
+  $('file').onchange = e => loadFile(e.target.files[0]);
+  $('play').onclick = () => {
+    paused = !paused;
+    $('play').textContent = paused ? 'Play' : 'Pause';
+    if (kind === 'video') paused ? video.pause() : video.play();
+  };
+  $('mute').onclick = () => { video.muted = !video.muted; $('mute').textContent = video.muted ? 'Unmute' : 'Mute'; };
+  let seeking = false;
+  $('seek').addEventListener('input', () => {
+    seeking = true;
+    if (video.duration) video.currentTime = $('seek').value / 1000 * video.duration;
+  });
+  $('seek').addEventListener('change', () => seeking = false);
+  video.addEventListener('seeked', () => dirty = true);
+
+  ['dragenter', 'dragover'].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); document.body.classList.add('dragging'); }));
+  ['dragleave', 'drop'].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); document.body.classList.remove('dragging'); }));
+  window.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+
+  // ---------- Panel toggle ----------
+  function setCollapsed(c) {
+    document.body.classList.toggle('collapsed', c);
+    $('togglePanel').setAttribute('aria-expanded', !c);
+    const label = (c ? 'Show' : 'Hide') + ' settings (H)';
+    $('togglePanel').setAttribute('aria-label', label);
+    $('togglePanel').title = label;
+    try { localStorage.setItem('asciiPanelCollapsed', c ? '1' : '0'); } catch {}
+  }
+  let startCollapsed = false;
+  try { startCollapsed = localStorage.getItem('asciiPanelCollapsed') === '1'; } catch {}
+  setCollapsed(startCollapsed);
+  $('togglePanel').onclick = () => setCollapsed(!document.body.classList.contains('collapsed'));
+  window.addEventListener('keydown', e => {
+    if (e.key.toLowerCase() !== 'h' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+    setCollapsed(!document.body.classList.contains('collapsed'));
+  });
+
+  // ---------- Export ----------
+  $('snap').onclick = () => {
+    render();
+    canvas.toBlob(b => download(b, 'ascii.png'));
+  };
+  let recorder = null;
+  $('rec').onclick = () => {
+    if (recorder) { recorder.stop(); return; }
+    const mime = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'].find(m => MediaRecorder.isTypeSupported(m));
+    const chunks = [];
+    recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: mime, videoBitsPerSecond: 12e6 });
+    recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
+    recorder.onstop = () => {
+      download(new Blob(chunks, { type: mime }), 'ascii.' + (mime.includes('mp4') ? 'mp4' : 'webm'));
+      recorder = null; $('rec').textContent = '● Record';
+    };
+    recorder.start();
+    $('rec').textContent = '■ Stop';
+  };
+  function download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // ---------- Render ----------
+  function resize() {
+    const scale = Math.min(1, S.res / Math.max(srcW, srcH)) || 1;
+    const up = Math.max(srcW, srcH) < S.res ? S.res / Math.max(srcW, srcH) : 1; // upscale small sources
+    canvas.width = Math.round(srcW * scale * up);
+    canvas.height = Math.round(srcH * scale * up);
+    dirty = true;
+  }
+
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+
+  function upload() {
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, srcTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  function render() {
+    buildAtlas();
+    upload();
+    const W = canvas.width, H = canvas.height;
+    gl.viewport(0, 0, W, H);
+    const cw = S.cell, ch = S.cell * S.aspect;
+    gl.uniform1i(U.uSrc, 0);
+    gl.uniform1i(U.uAtlas, 1);
+    gl.uniform2f(U.uRes, W, H);
+    gl.uniform2f(U.uCell, cw, ch);
+    gl.uniform1f(U.uCount, charCount);
+    gl.uniform1f(U.uBright, S.bright);
+    gl.uniform1f(U.uContrast, S.contrast);
+    gl.uniform1f(U.uGamma, S.gamma);
+    gl.uniform1f(U.uInvert, S.invert ? 1 : 0);
+    gl.uniform1f(U.uDither, S.dither);
+    gl.uniform1f(U.uEdge, S.edge);
+    gl.uniform1f(U.uMode, S.colorMode);
+    gl.uniform1f(U.uSat, S.sat);
+    // Mip level ≈ how many source pixels fall into one cell, so each cell samples an average.
+    gl.uniform1f(U.uLod, Math.max(0, Math.log2(Math.min(cw, ch) * srcW / W)));
+    gl.uniform3fv(U.uFg, hex(S.fg));
+    gl.uniform3fv(U.uBg, hex(S.bg));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  function frame(t) {
+    if (kind === 'demo' && !paused) { drawDemo(t); dirty = true; }
+    if (kind === 'video' && !video.paused) {
+      dirty = true;
+      if (!seeking && video.duration) $('seek').value = video.currentTime / video.duration * 1000;
+    }
+    if (kind === 'gif-img' && !paused) dirty = true;
+    if (dirty) { render(); dirty = false; }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
