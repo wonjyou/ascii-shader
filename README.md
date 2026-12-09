@@ -2,6 +2,10 @@
 
 A browser tool that turns videos, GIFs and images into live ASCII art. The effect runs as a WebGL2 fragment shader, so video plays back in real time.
 
+**[▶ Try it live](https://wonjyou.github.io/ascii-shader/)**
+
+[![The demo pattern rendered as green ASCII characters, with the settings panel on the right](screenshot.png)](https://wonjyou.github.io/ascii-shader/)
+
 Everything lives in a single file, `index.html`. There are no dependencies and no build step.
 
 ## Getting started
