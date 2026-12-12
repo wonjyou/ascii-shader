@@ -8,19 +8,26 @@
   :root {
     --bg: #0b0c0e;
     --panel: #131519;
+    --raised: #1a1d22;
     --line: #23262d;
+    --line-strong: #343842;
     --text: #d8dbe0;
-    --muted: #7c828d;
+    --muted: #8a909b;
     --accent: #7cff9b;
+    --accent-soft: rgba(124, 255, 155, .09);
+    --danger: #ff7a7a;
     --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --ease: cubic-bezier(.22, 1, .36, 1);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
+  ::selection { background: var(--accent); color: var(--bg); }
   body {
     background: var(--bg); color: var(--text);
     font: 13px/1.4 var(--mono);
     display: grid; grid-template-columns: 1fr 300px; height: 100vh; overflow: hidden;
   }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #stage {
     position: relative; display: flex; align-items: center; justify-content: center;
     padding: 24px; min-width: 0; min-height: 0;
@@ -34,46 +41,106 @@
   body.dragging #drop { display: flex; }
   aside {
     background: var(--panel); border-left: 1px solid var(--line);
-    overflow-y: auto; padding: 18px 18px 28px;
+    overflow-y: auto; padding: 20px 18px 32px;
+    scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
   }
   h1 { font-size: 14px; margin: 0 0 4px; letter-spacing: .08em; color: var(--accent); }
-  .sub { color: var(--muted); margin: 0 0 16px; font-size: 12px; }
+  .sub { color: var(--muted); margin: 0; font-size: 12px; }
+
+  /* Sections: generous space between, tight inside. */
+  .section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .source { margin-top: 20px; }
   h2 {
-    font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted);
-    margin: 20px 0 10px; padding-top: 14px; border-top: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .12em; color: var(--muted);
+    margin: 0 0 12px;
   }
+  h2 .state { text-transform: none; letter-spacing: 0; color: var(--accent); font-size: 11px; }
+  h3 { font-size: 12px; font-weight: 600; margin: 24px 0 12px; color: var(--text); }
+  h3:first-child { margin-top: 4px; }
+
   .row { margin-bottom: 12px; }
-  .row label { display: flex; justify-content: space-between; margin-bottom: 5px; }
-  .row label span.v { color: var(--accent); }
-  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .row label { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .v { color: var(--accent); font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
   select, input[type=text] {
     width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line);
     border-radius: 6px; padding: 7px 8px; font: inherit;
   }
+  select:hover, input[type=text]:hover { border-color: var(--line-strong); }
   .inline { display: flex; gap: 10px; align-items: center; }
   .inline > * { flex: 1; }
-  input[type=color] { width: 100%; height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); padding: 2px; }
-  .check { display: flex; gap: 8px; align-items: center; cursor: pointer; margin-bottom: 10px; }
-  .check input { accent-color: var(--accent); }
+  input[type=color] { width: 100%; height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); padding: 2px; cursor: pointer; }
+  .check { display: flex; gap: 8px; align-items: center; cursor: pointer; margin-bottom: 8px; }
+  .check input { accent-color: var(--accent); margin: 0; }
+
   button, .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
     padding: 8px 10px; font: inherit; cursor: pointer; width: 100%;
+    transition: border-color .15s var(--ease), color .15s var(--ease), background-color .15s var(--ease);
   }
-  button:hover, .btn:hover { border-color: var(--accent); color: var(--accent); }
+  button:hover:not(:disabled), .btn:hover { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
   .btn.primary { background: var(--accent); color: #0b0c0e; border-color: var(--accent); font-weight: 600; }
   .btn.primary:hover { filter: brightness(1.1); color: #0b0c0e; }
-  button.rec { color: #ff6b6b; }
+  button.rec { color: var(--danger); }
+  button.rec:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
+  button.rec.on { background: rgba(255, 122, 122, .1); border-color: var(--danger); }
+  button.quiet { border-color: transparent; color: var(--muted); }
+  button.quiet:hover:not(:disabled) { border-color: var(--line); color: var(--text); }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  #fileName { color: var(--muted); font-size: 11px; margin-top: 6px; word-break: break-all; }
+  #transport .grid2:has(#mute.hidden) #play { grid-column: 1 / -1; }
+  #fileName { color: var(--muted); font-size: 11px; margin-top: 8px; word-break: break-all; }
   #cam { margin-top: 8px; }
   #camOpts { margin-top: 8px; }
   #transport { margin-top: 8px; }
-  #seek { margin-top: 8px; }
+  #seek { margin-top: 12px; }
   .hidden { display: none !important; }
+
+  /* Style presets: a ramp preview drawn in the current theme's colors. */
+  .styles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tile {
+    flex-direction: column; align-items: stretch; gap: 6px; padding: 6px 6px 8px; text-align: left; min-width: 0;
+  }
+  .tile .ramp {
+    display: block; padding: 7px 6px; border-radius: 4px; border: 1px solid var(--line);
+    background: var(--t-bg, var(--bg)); color: var(--t-fg, var(--accent));
+    font-size: 12px; line-height: 1; letter-spacing: .08em; white-space: pre; overflow: hidden; text-align: center;
+  }
+  .tile .name { padding: 0 2px; font-size: 12px; }
+
+  /* Color themes */
+  .themes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .swatch { flex-direction: column; gap: 6px; padding: 4px 4px 6px; font-size: 11px; min-width: 0; }
+  .swatch .chip {
+    display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 4 / 3; border-radius: 4px;
+    background: var(--sb); color: var(--sf); font-size: 15px; font-weight: 700; letter-spacing: .04em;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06);
+  }
+  .tile[aria-pressed="true"], .swatch[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .tile[aria-pressed="true"] .name, .swatch[aria-pressed="true"] .label { color: var(--accent); }
+
+  /* Advanced settings disclosure */
+  #advanced { margin-top: 24px; border-top: 1px solid var(--line); }
+  #advanced > summary {
+    list-style: none; display: flex; justify-content: space-between; align-items: center;
+    padding: 16px 0; cursor: pointer; color: var(--text); border-radius: 4px;
+    transition: color .15s var(--ease);
+  }
+  #advanced > summary::-webkit-details-marker { display: none; }
+  #advanced > summary:hover { color: var(--accent); }
+  #advanced > summary .hint { color: var(--muted); font-size: 11px; }
+  #advanced > summary svg { transition: transform .2s var(--ease); flex: none; }
+  #advanced[open] > summary svg { transform: rotate(180deg); }
+  #advanced .body { padding-bottom: 4px; }
+  #advanced[open] .body { animation: reveal .22s var(--ease); }
+  @keyframes reveal { from { opacity: 0; transform: translateY(-4px); } }
+  #advanced #reset { margin-top: 12px; }
+
   #togglePanel {
     position: absolute; top: 12px; right: 12px; z-index: 2; width: auto;
-    background: rgba(19,21,25,.85); backdrop-filter: blur(6px); padding: 7px;
+    background: rgba(19,21,25,.85); padding: 7px;
   }
   #togglePanel[aria-expanded="true"] { color: var(--accent); }
   /* Slide: the grid column shrinks to 0 while the panel keeps its width, so it glides off the right edge. */
@@ -82,7 +149,8 @@
   body.collapsed { grid-template-columns: 1fr 0px; }
   body.collapsed aside { opacity: 0; visibility: hidden; transition: opacity .3s ease .05s, visibility 0s linear .35s; }
   @media (prefers-reduced-motion: reduce) {
-    body, aside, body.collapsed aside { transition: none; }
+    body, aside, body.collapsed aside, button, #advanced > summary svg { transition: none; }
+    #advanced[open] .body { animation: none; }
   }
   @media (max-width: 760px) {
     body { grid-template-columns: 1fr; grid-template-rows: 50vh 1fr; height: auto; min-height: 100vh; overflow: auto; }
@@ -90,6 +158,7 @@
     body.collapsed { grid-template-columns: 1fr; grid-template-rows: 100vh 0fr; overflow: hidden; }
     #stage { padding: 16px; }
     aside { border-left: 0; border-top: 1px solid var(--line); padding: 16px; }
+    .styles { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
   }
 </style>
 </head>
@@ -108,102 +177,125 @@
   <h1>ASCII_SHADER</h1>
   <p class="sub">WebGL2 · video, gif, images &amp; webcam</p>
 
-  <label class="btn primary" for="file">Choose file…</label>
-  <input id="file" type="file" accept="video/*,image/*,.gif,.mp4,.webm,.mov" hidden>
-  <button id="cam">Use webcam</button>
-  <div id="fileName">demo pattern · or drag a file anywhere</div>
-  <label id="camOpts" class="check hidden"><input id="mirror" type="checkbox" checked> Mirror webcam</label>
+  <div class="source">
+    <label class="btn primary" for="file">Choose file…</label>
+    <input id="file" type="file" accept="video/*,image/*,.gif,.mp4,.webm,.mov" hidden>
+    <button id="cam">Use webcam</button>
+    <div id="fileName">demo pattern · or drag a file anywhere</div>
+    <label id="camOpts" class="check hidden"><input id="mirror" type="checkbox" checked> Mirror webcam</label>
 
-  <div id="transport" class="hidden">
-    <div class="grid2">
-      <button id="play">Pause</button>
-      <button id="mute">Unmute</button>
+    <div id="transport" class="hidden">
+      <div class="grid2">
+        <button id="play">Pause</button>
+        <button id="mute">Unmute</button>
+      </div>
+      <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
     </div>
-    <input id="seek" type="range" min="0" max="1000" value="0">
   </div>
 
-  <h2>Detail</h2>
-  <div class="row">
-    <label>Cell size <span class="v" id="cellV"></span></label>
-    <input id="cell" type="range" min="3" max="40" step="1" value="9">
-  </div>
-  <div class="row">
-    <label>Char aspect (h/w) <span class="v" id="aspectV"></span></label>
-    <input id="aspect" type="range" min="1" max="2.4" step="0.05" value="1.7">
-  </div>
-  <div class="row">
-    <label>Output resolution <span class="v" id="resV"></span></label>
-    <input id="res" type="range" min="480" max="3840" step="80" value="1920">
-  </div>
+  <section class="section" aria-labelledby="styleH">
+    <h2 id="styleH">Style <span class="state" id="styleState"></span></h2>
+    <div class="styles" id="styles" role="group" aria-labelledby="styleH"></div>
+  </section>
 
-  <h2>Characters</h2>
-  <div class="row">
-    <select id="preset">
-      <option value=" .:-=+*#%@">Standard</option>
-      <option value=" .'`^&quot;,:;Il!i><~+_-?][}{1)(|\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&amp;8%B@$">Detailed (70)</option>
-      <option value=" ░▒▓█">Blocks</option>
-      <option value=" ·•●">Dots</option>
-      <option value=" 01">Binary</option>
-      <option value=" .oO@">Minimal</option>
-      <option value=" ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ">Matrix</option>
-      <option value="custom">Custom…</option>
-    </select>
-  </div>
-  <div class="row" id="customRow" style="display:none">
-    <input id="custom" type="text" value=" .:░▒▓█" placeholder="dark → bright">
-  </div>
-  <div class="row">
-    <label>Font weight <span class="v" id="weightV"></span></label>
-    <input id="weight" type="range" min="100" max="900" step="100" value="500">
-  </div>
+  <section class="section" aria-labelledby="themeH">
+    <h2 id="themeH">Color <span class="state" id="themeState"></span></h2>
+    <div class="themes" id="themes" role="group" aria-labelledby="themeH"></div>
+  </section>
 
-  <h2>Shading</h2>
-  <div class="row">
-    <label>Brightness <span class="v" id="brightV"></span></label>
-    <input id="bright" type="range" min="-0.5" max="0.5" step="0.01" value="0">
-  </div>
-  <div class="row">
-    <label>Contrast <span class="v" id="contrastV"></span></label>
-    <input id="contrast" type="range" min="0.2" max="3" step="0.01" value="1.2">
-  </div>
-  <div class="row">
-    <label>Gamma <span class="v" id="gammaV"></span></label>
-    <input id="gamma" type="range" min="0.3" max="3" step="0.01" value="1">
-  </div>
-  <div class="row">
-    <label>Dither <span class="v" id="ditherV"></span></label>
-    <input id="dither" type="range" min="0" max="0.4" step="0.01" value="0.04">
-  </div>
-  <div class="row">
-    <label>Edge emphasis <span class="v" id="edgeV"></span></label>
-    <input id="edge" type="range" min="0" max="3" step="0.05" value="0">
-  </div>
-  <label class="check"><input id="invert" type="checkbox"> Invert</label>
+  <details id="advanced">
+    <summary>
+      <span>Advanced settings</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+    </summary>
+    <div class="body">
+      <h3>Detail</h3>
+      <div class="row">
+        <label for="cell">Cell size <span class="v" id="cellV"></span></label>
+        <input id="cell" type="range" min="3" max="40" step="1" value="9">
+      </div>
+      <div class="row">
+        <label for="aspect">Char aspect (h/w) <span class="v" id="aspectV"></span></label>
+        <input id="aspect" type="range" min="1" max="2.4" step="0.05" value="1.7">
+      </div>
 
-  <h2>Color</h2>
-  <div class="row">
-    <select id="colorMode">
-      <option value="0">Mono (foreground color)</option>
-      <option value="1">Source color</option>
-      <option value="2">Source color + tinted background</option>
-      <option value="3">Luma gradient (bg → fg)</option>
-    </select>
-  </div>
-  <div class="row inline">
-    <div><label>Foreground</label><input id="fg" type="color" value="#7cff9b"></div>
-    <div><label>Background</label><input id="bg" type="color" value="#0b0c0e"></div>
-  </div>
-  <div class="row">
-    <label>Saturation <span class="v" id="satV"></span></label>
-    <input id="sat" type="range" min="0" max="2.5" step="0.05" value="1.2">
-  </div>
+      <h3>Characters</h3>
+      <div class="row">
+        <select id="preset" aria-label="Character set">
+          <option value=" .:-=+*#%@">Standard</option>
+          <option value=" .'`^&quot;,:;Il!i><~+_-?][}{1)(|\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&amp;8%B@$">Detailed (70)</option>
+          <option value=" ░▒▓█">Blocks</option>
+          <option value=" ·•●">Dots</option>
+          <option value=" 01">Binary</option>
+          <option value=" .oO@">Minimal</option>
+          <option value=" ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ">Matrix</option>
+          <option value="custom">Custom…</option>
+        </select>
+      </div>
+      <div class="row" id="customRow" style="display:none">
+        <input id="custom" type="text" value=" .:░▒▓█" placeholder="dark → bright" aria-label="Custom characters, dark to bright">
+      </div>
+      <div class="row">
+        <label for="weight">Font weight <span class="v" id="weightV"></span></label>
+        <input id="weight" type="range" min="100" max="900" step="100" value="500">
+      </div>
 
-  <h2>Export</h2>
-  <div class="grid2">
-    <button id="snap">Save PNG</button>
-    <button id="rec" class="rec">● Record</button>
-  </div>
-  <div class="row" style="margin-top:10px"><button id="reset">Reset settings</button></div>
+      <h3>Shading</h3>
+      <div class="row">
+        <label for="bright">Brightness <span class="v" id="brightV"></span></label>
+        <input id="bright" type="range" min="-0.5" max="0.5" step="0.01" value="0">
+      </div>
+      <div class="row">
+        <label for="contrast">Contrast <span class="v" id="contrastV"></span></label>
+        <input id="contrast" type="range" min="0.2" max="3" step="0.01" value="1.2">
+      </div>
+      <div class="row">
+        <label for="gamma">Gamma <span class="v" id="gammaV"></span></label>
+        <input id="gamma" type="range" min="0.3" max="3" step="0.01" value="1">
+      </div>
+      <div class="row">
+        <label for="dither">Dither <span class="v" id="ditherV"></span></label>
+        <input id="dither" type="range" min="0" max="0.4" step="0.01" value="0.04">
+      </div>
+      <div class="row">
+        <label for="edge">Edge emphasis <span class="v" id="edgeV"></span></label>
+        <input id="edge" type="range" min="0" max="3" step="0.05" value="0">
+      </div>
+      <label class="check"><input id="invert" type="checkbox"> Invert</label>
+
+      <h3>Color</h3>
+      <div class="row">
+        <select id="colorMode" aria-label="Color mode">
+          <option value="0">Mono (foreground color)</option>
+          <option value="1">Source color</option>
+          <option value="2">Source color + tinted background</option>
+          <option value="3">Luma gradient (bg → fg)</option>
+        </select>
+      </div>
+      <div class="row inline">
+        <div><label for="fg">Foreground</label><input id="fg" type="color" value="#7cff9b"></div>
+        <div><label for="bg">Background</label><input id="bg" type="color" value="#0b0c0e"></div>
+      </div>
+      <div class="row">
+        <label for="sat">Saturation <span class="v" id="satV"></span></label>
+        <input id="sat" type="range" min="0" max="2.5" step="0.05" value="1.2">
+      </div>
+
+      <button id="reset" class="quiet">Reset all settings</button>
+    </div>
+  </details>
+
+  <section class="section" aria-labelledby="exportH">
+    <h2 id="exportH">Export</h2>
+    <div class="row">
+      <label for="res">Output resolution <span class="v" id="resV"></span></label>
+      <input id="res" type="range" min="480" max="3840" step="80" value="1920">
+    </div>
+    <div class="grid2">
+      <button id="snap">Save PNG</button>
+      <button id="rec" class="rec"></button>
+    </div>
+  </section>
 </aside>
 
 <script>
@@ -355,6 +447,7 @@
       if (fmt[k]) $(k + 'V').textContent = fmt[k](S[k]);
     }
     $('customRow').style.display = S.preset === 'custom' ? '' : 'none';
+    syncPickers();
   }
   for (const k of Object.keys(DEFAULTS)) {
     const el = $(k); if (!el) continue;
@@ -364,10 +457,77 @@
       if (fmt[k]) $(k + 'V').textContent = fmt[k](S[k]);
       if (k === 'preset') $('customRow').style.display = S.preset === 'custom' ? '' : 'none';
       if (k === 'res') resize();
+      syncPickers();
       dirty = true;
     });
   }
   $('reset').onclick = () => { Object.assign(S, DEFAULTS); syncUI(); resize(); dirty = true; };
+
+  // ---------- Style presets & color themes ----------
+  // Each preset only sets the keys it lists, so a style and a theme combine freely.
+  const RAMP = ' .:-=+*#%@';
+  const DETAILED = $('preset').options[1].value;
+  const STYLES = [
+    { name: 'Classic',  s: { preset: RAMP, cell: 9, aspect: 1.7, weight: 500, bright: 0, contrast: 1.2, gamma: 1, dither: 0.04, edge: 0, invert: false } },
+    { name: 'Fine',     s: { preset: DETAILED, cell: 5, aspect: 1.8, weight: 500, bright: 0, contrast: 1.3, gamma: 1, dither: 0.02, edge: 0, invert: false } },
+    { name: 'Blocks',   s: { preset: ' ░▒▓█', cell: 10, aspect: 1.7, weight: 500, bright: 0, contrast: 1.1, gamma: 1, dither: 0.06, edge: 0, invert: false } },
+    { name: 'Halftone', s: { preset: ' ·•●', cell: 8, aspect: 1, weight: 500, bright: 0, contrast: 1.25, gamma: 1, dither: 0.02, edge: 0, invert: false } },
+    { name: 'Outline',  s: { preset: RAMP, cell: 7, aspect: 1.7, weight: 400, bright: -0.15, contrast: 0.9, gamma: 1, dither: 0, edge: 2.2, invert: false } },
+    { name: 'Matrix',   s: { preset: ' ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ', cell: 11, aspect: 1.7, weight: 400, bright: 0, contrast: 1.4, gamma: 1.2, dither: 0.1, edge: 0, invert: false } },
+    { name: 'Binary',   s: { preset: ' 01', cell: 10, aspect: 1.7, weight: 600, bright: 0, contrast: 1.5, gamma: 1, dither: 0.08, edge: 0, invert: false } },
+    { name: 'Bold',     s: { preset: ' .oO@', cell: 14, aspect: 1.7, weight: 800, bright: 0, contrast: 1.4, gamma: 1, dither: 0.03, edge: 0, invert: false } },
+  ];
+  const THEMES = [
+    { name: 'Green',  s: { colorMode: 0, fg: '#7cff9b', bg: '#0b0c0e' } },
+    { name: 'Amber',  s: { colorMode: 0, fg: '#ffb347', bg: '#140d04' } },
+    { name: 'Paper',  s: { colorMode: 0, fg: '#1f1d1a', bg: '#f2eee6' } },
+    { name: 'Ice',    s: { colorMode: 0, fg: '#8fe6ff', bg: '#06131b' } },
+    { name: 'Blue',   s: { colorMode: 0, fg: '#e9f1ff', bg: '#123a8a' } },
+    { name: 'Ember',  s: { colorMode: 3, fg: '#ffd36b', bg: '#2a0a3a' } },
+    { name: 'Source', s: { colorMode: 1, bg: '#0b0c0e', sat: 1.2 } },
+    { name: 'Tinted', s: { colorMode: 2, bg: '#0b0c0e', sat: 1.3 } },
+  ];
+  const matches = o => Object.entries(o).every(([k, v]) => S[k] === v);
+  const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  // A dark-to-bright strip of the preset's characters, so each tile previews its texture.
+  const rampSample = chars => { const a = Array.from(chars); return Array.from({ length: 11 }, (_, i) => a[Math.floor(i / 11 * a.length)]).join(''); };
+
+  function addTiles(container, items, cls, inner) {
+    for (const it of items) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = cls; b.innerHTML = inner(it);
+      b.setAttribute('aria-pressed', 'false');
+      b.onclick = () => { Object.assign(S, it.s); syncUI(); resize(); dirty = true; };
+      it.el = b; container.appendChild(b);
+    }
+  }
+  addTiles($('styles'), STYLES, 'tile',
+    it => `<span class="ramp" aria-hidden="true">${esc(rampSample(it.s.preset))}</span><span class="name">${it.name}</span>`);
+  addTiles($('themes'), THEMES, 'swatch', it => {
+    const src = it.s.colorMode === 1 || it.s.colorMode === 2;
+    const chip = src
+      ? `<span style="color:#ff7a7a">#</span><span style="color:#7cff9b">@</span><span style="color:#8fb8ff">%</span>`
+      : '@';
+    const fg = it.s.colorMode === 3 ? it.s.fg : (it.s.fg || '#d8dbe0');
+    const bg = it.s.colorMode === 2 ? '#1d2a24' : it.s.bg;
+    return `<span class="chip" aria-hidden="true" style="--sb:${bg};--sf:${fg}">${chip}</span><span class="label">${it.name}</span>`;
+  });
+
+  function syncPickers() {
+    let anyStyle = false, anyTheme = false;
+    for (const it of STYLES) { const on = matches(it.s); anyStyle ||= on; it.el.setAttribute('aria-pressed', on); }
+    for (const it of THEMES) { const on = matches(it.s); anyTheme ||= on; it.el.setAttribute('aria-pressed', on); }
+    $('styleState').textContent = anyStyle ? '' : 'Custom';
+    $('themeState').textContent = anyTheme ? '' : 'Custom';
+    const mono = S.colorMode === 0 || S.colorMode === 3;
+    $('panel').style.setProperty('--t-fg', mono ? S.fg : '#d8dbe0');
+    $('panel').style.setProperty('--t-bg', S.bg);
+  }
+
+  const adv = $('advanced');
+  try { adv.open = localStorage.getItem('asciiAdvancedOpen') === '1'; } catch {}
+  adv.addEventListener('toggle', () => { try { localStorage.setItem('asciiAdvancedOpen', adv.open ? '1' : '0'); } catch {} });
+
   syncUI();
 
   // ---------- Sources ----------
@@ -571,6 +731,10 @@
     render();
     canvas.toBlob(b => download(b, 'ascii.png'));
   };
+  const REC_ICON = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4.5" fill="currentColor"/></svg>';
+  const STOP_ICON = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor"/></svg>';
+  const setRec = on => { $('rec').innerHTML = (on ? STOP_ICON + 'Stop' : REC_ICON + 'Record'); $('rec').classList.toggle('on', on); };
+  setRec(false);
   let recorder = null;
   $('rec').onclick = () => {
     if (recorder) { recorder.stop(); return; }
@@ -580,10 +744,10 @@
     recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
     recorder.onstop = () => {
       download(new Blob(chunks, { type: mime }), 'ascii.' + (mime.includes('mp4') ? 'mp4' : 'webm'));
-      recorder = null; $('rec').textContent = '● Record';
+      recorder = null; setRec(false);
     };
     recorder.start();
-    $('rec').textContent = '■ Stop';
+    setRec(true);
   };
   function download(blob, name) {
     const a = document.createElement('a');
