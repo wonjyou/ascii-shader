@@ -66,6 +66,8 @@
   button.rec { color: #ff6b6b; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   #fileName { color: var(--muted); font-size: 11px; margin-top: 6px; word-break: break-all; }
+  #cam { margin-top: 8px; }
+  #camOpts { margin-top: 8px; }
   #transport { margin-top: 8px; }
   #seek { margin-top: 8px; }
   .hidden { display: none !important; }
@@ -104,11 +106,13 @@
 
 <aside id="panel">
   <h1>ASCII_SHADER</h1>
-  <p class="sub">WebGL2 · video, gif &amp; images</p>
+  <p class="sub">WebGL2 · video, gif, images &amp; webcam</p>
 
   <label class="btn primary" for="file">Choose file…</label>
   <input id="file" type="file" accept="video/*,image/*,.gif,.mp4,.webm,.mov" hidden>
+  <button id="cam">Use webcam</button>
   <div id="fileName">demo pattern · or drag a file anywhere</div>
+  <label id="camOpts" class="check hidden"><input id="mirror" type="checkbox" checked> Mirror webcam</label>
 
   <div id="transport" class="hidden">
     <div class="grid2">
@@ -217,7 +221,7 @@
   precision highp float;
   uniform sampler2D uSrc, uAtlas;
   uniform vec2 uRes, uCell, uSrcTexel;
-  uniform float uCount, uBright, uContrast, uGamma, uInvert, uDither, uEdge, uLod, uMode, uSat;
+  uniform float uCount, uBright, uContrast, uGamma, uInvert, uDither, uEdge, uLod, uMode, uSat, uMirror;
   uniform vec3 uFg, uBg;
   out vec4 o;
 
@@ -229,6 +233,7 @@
     vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);   // top-left origin
     vec2 cell = floor(px / uCell);
     vec2 uv = (cell + 0.5) * uCell / uRes;                      // cell center
+    if (uMirror > 0.5) uv.x = 1. - uv.x;                        // selfie view for the webcam
     vec3 c = textureLod(uSrc, uv, uLod).rgb;                    // mip = cell average
     float l = luma(c);
 
@@ -289,7 +294,7 @@
 
   const U = {};
   ['uSrc','uAtlas','uRes','uCell','uSrcTexel','uCount','uBright','uContrast','uGamma','uInvert',
-   'uDither','uEdge','uLod','uMode','uSat','uFg','uBg'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+   'uDither','uEdge','uLod','uMode','uSat','uMirror','uFg','uBg'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
 
   function makeTex() {
     const t = gl.createTexture();
@@ -375,7 +380,8 @@
 
   function setSource(el, w, h, k) {
     source = el; srcW = w; srcH = h; kind = k; dirty = true;
-    $('transport').classList.toggle('hidden', k !== 'video' && k !== 'gif');
+    $('transport').classList.toggle('hidden', k !== 'video' && k !== 'gif' && k !== 'webcam');
+    $('camOpts').classList.toggle('hidden', k !== 'webcam');
     $('mute').classList.toggle('hidden', k !== 'video');
     $('seek').classList.toggle('hidden', k !== 'video');
     paused = false; $('play').textContent = 'Pause';
@@ -385,6 +391,7 @@
   async function loadFile(file) {
     if (!file) return;
     const token = ++loadToken;
+    stopCam();
     video.pause(); video.removeAttribute('src'); video.load();
     if (objectURL) URL.revokeObjectURL(objectURL);
     objectURL = URL.createObjectURL(file);
@@ -453,7 +460,71 @@
     frameCtx.fillStyle = '#fff'; frameCtx.font = 'bold 90px sans-serif'; frameCtx.textAlign = 'center';
     frameCtx.fillText('ASCII', w / 2, h / 2 + 30);
   }
-  setSource(frameCanvas, 960, 540, 'demo');
+  function showDemo() {
+    $('fileName').textContent = 'demo pattern · or drag a file anywhere';
+    setSource(frameCanvas, 960, 540, 'demo');
+  }
+  showDemo();
+
+  // ---------- Webcam ----------
+  const cam = document.createElement('video');
+  cam.muted = true; cam.playsInline = true;
+  let camStream = null, camRequest = 0;
+
+  function stopCam() {
+    camRequest++;                                                // cancels a permission prompt still open
+    if (camStream) camStream.getTracks().forEach(t => t.stop());
+    camStream = null; cam.srcObject = null;
+    $('cam').textContent = 'Use webcam';
+  }
+
+  async function startCam() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $('fileName').textContent = 'Webcam needs a secure page (https or localhost)';
+      return;
+    }
+    const req = ++camRequest, prevLabel = $('fileName').textContent;
+    $('cam').disabled = true;
+    $('fileName').textContent = 'Starting webcam…';
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+      });
+      if (req !== camRequest) { stream.getTracks().forEach(t => t.stop()); return; }
+      ++loadToken;                                               // stops a running GIF loop
+      video.pause(); video.removeAttribute('src'); video.load();
+      camStream = stream;
+      cam.srcObject = stream;
+      if (cam.readyState < 1) await new Promise(r => cam.addEventListener('loadedmetadata', r, { once: true }));
+      await cam.play();
+      if (req !== camRequest) return;
+      const track = stream.getVideoTracks()[0];
+      track.addEventListener('ended', () => { if (camStream === stream) { stopCam(); showDemo(); } });
+      $('fileName').textContent = 'webcam · ' + (track.label || 'camera');
+      $('cam').textContent = 'Stop webcam';
+      setSource(cam, cam.videoWidth, cam.videoHeight, 'webcam');
+    } catch (e) {
+      if (req !== camRequest) return;
+      stopCam();
+      $('fileName').textContent =
+        e.name === 'NotAllowedError' ? 'Webcam permission was denied' :
+        e.name === 'NotFoundError' ? 'No webcam found' :
+        e.name === 'NotReadableError' ? 'Webcam is in use by another app' : 'Could not start the webcam';
+      setTimeout(() => { if ($('fileName').textContent !== prevLabel && !camStream) $('fileName').textContent = prevLabel; }, 3000);
+    } finally {
+      $('cam').disabled = false;
+    }
+  }
+
+  $('cam').onclick = () => {
+    if (camStream) { stopCam(); showDemo(); } else startCam();
+  };
+  $('mirror').onchange = () => dirty = true;
+  // Phones report a new size when rotated.
+  cam.addEventListener('resize', () => {
+    if (kind !== 'webcam' || !cam.videoWidth) return;
+    srcW = cam.videoWidth; srcH = cam.videoHeight; resize();
+  });
 
   // ---------- Transport ----------
   $('file').onchange = e => loadFile(e.target.files[0]);
@@ -461,6 +532,7 @@
     paused = !paused;
     $('play').textContent = paused ? 'Play' : 'Pause';
     if (kind === 'video') paused ? video.pause() : video.play();
+    if (kind === 'webcam') paused ? cam.pause() : cam.play();
   };
   $('mute').onclick = () => { video.muted = !video.muted; $('mute').textContent = video.muted ? 'Unmute' : 'Mute'; };
   let seeking = false;
@@ -557,6 +629,7 @@
     gl.uniform1f(U.uEdge, S.edge);
     gl.uniform1f(U.uMode, S.colorMode);
     gl.uniform1f(U.uSat, S.sat);
+    gl.uniform1f(U.uMirror, kind === 'webcam' && $('mirror').checked ? 1 : 0);
     // Mip level ≈ how many source pixels fall into one cell, so each cell samples an average.
     gl.uniform1f(U.uLod, Math.max(0, Math.log2(Math.min(cw, ch) * srcW / W)));
     gl.uniform3fv(U.uFg, hex(S.fg));
@@ -571,6 +644,7 @@
       if (!seeking && video.duration) $('seek').value = video.currentTime / video.duration * 1000;
     }
     if (kind === 'gif-img' && !paused) dirty = true;
+    if (kind === 'webcam' && !cam.paused) dirty = true;
     if (dirty) { render(); dirty = false; }
     requestAnimationFrame(frame);
   }

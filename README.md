@@ -1,6 +1,6 @@
 # ASCII Shader
 
-A browser tool that turns videos, GIFs and images into live ASCII art. The effect runs as a WebGL2 fragment shader, so video plays back in real time.
+A browser tool that turns videos, GIFs, images and your webcam into live ASCII art. The effect runs as a WebGL2 fragment shader, so video plays back in real time.
 
 **[▶ Try it live](https://wonjyou.github.io/ascii-shader/)**
 
@@ -20,7 +20,9 @@ To load a file, click **Choose file…** or drag it anywhere onto the page.
 | GIF | GIF | Animates with each frame's own timing where the browser supports `ImageDecoder` (Chrome, Edge, recent Safari); other browsers fall back to native GIF playback |
 | Image | PNG, JPG, WebP, etc. | |
 
-Files are read locally in the browser and never uploaded anywhere.
+To use your camera, click **Use webcam** and allow camera access. The preview is mirrored like a selfie view; untick **Mirror webcam** to see it unflipped. **Pause** freezes the current frame, and **Stop webcam** turns the camera off and returns to the demo. Loading a file also turns the camera off.
+
+Files and webcam frames are processed locally in the browser and never uploaded anywhere.
 
 ## Controls
 
@@ -62,7 +64,7 @@ The settings panel sits on the right (below the preview on narrow screens). Togg
 
 ## How it works
 
-1. The current video, GIF or image frame is uploaded to a texture each frame, and mipmaps are generated.
+1. The current video, GIF, image or webcam frame is uploaded to a texture each frame, and mipmaps are generated.
 2. For each character cell, the shader samples the source at the cell's center from the mip level that matches the cell size, which gives the cell's average color.
 3. The cell's brightness goes through the brightness, contrast, gamma, invert, dither and edge adjustments, then picks a character from the ramp.
 4. The characters are pre-rendered into a glyph atlas texture, and the shader draws the chosen glyph into the cell in the selected colors.
@@ -72,3 +74,4 @@ The settings panel sits on the right (below the preview on narrow screens). Togg
 - A browser with WebGL2.
 - Frame-accurate GIF playback needs the `ImageDecoder` API.
 - Recording needs `MediaRecorder`.
+- The webcam needs `getUserMedia`, which browsers only allow on secure pages: the live site (https) or `localhost`. If the camera won't start when `index.html` is opened straight from disk, serve the folder locally (for example `npx serve`) and open it on `localhost`.
